@@ -35,15 +35,20 @@ jobs:
           ninja --version
           rustup --version
           brew list --versions llvm llvm@20 protobuf || true
-      - name: Install LLVM
-        timeout-minutes: 8
-        run: brew install llvm
-      - name: Install protobuf
-        timeout-minutes: 5
-        run: brew install protobuf
+      - name: Check preinstalled LLVM
+        timeout-minutes: 2
+        run: |
+          llvm_bin="$(brew --prefix llvm@20)/bin"
+          for tool in llvm-objcopy llvm-nm llvm-ar; do
+            "$llvm_bin/$tool" --version
+          done
+          command -v protoc || true
       - name: Add Rust iOS target
         timeout-minutes: 5
         run: rustup target add aarch64-apple-ios
+      - name: Install protobuf
+        timeout-minutes: 5
+        run: brew install protobuf
 
   package:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-apple-packages]')
