@@ -2,12 +2,16 @@ name: Paper Cut 0.7.0 Apple packages
 
 on:
   workflow_dispatch:
+  # Opt in with the marker on the head commit, so branch builds can be tried
+  # before the workflow reaches the default branch.
+  push:
 
 permissions:
   contents: read
 
 jobs:
   package:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-apple-packages]')
     name: ${{ matrix.name }}
     runs-on: macos-26
     timeout-minutes: 180
@@ -74,6 +78,7 @@ jobs:
           path: |
             dist/*.ipa
             dist/*.zip
+            dist/*.manifest.json
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14

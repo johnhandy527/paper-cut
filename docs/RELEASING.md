@@ -67,7 +67,13 @@ To build the packages without publishing, run `python tools/port/release.py 0.1.
 
 ## Apple packages on GitHub-hosted macOS
 
-Run **Paper Cut 0.7.0 Apple packages** from the Actions tab after the workflow is on the default branch. Its two jobs run independently on `macos-26` and select Xcode 26.6. Download the unsigned universal iOS IPA and JP/EU save migration IPAs from the `ios` artifact. The `desktop` artifact contains the universal macOS ZIP and the ZIP under its legacy name. Both artifacts include `SHA256SUMS.txt`.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3fe8c1dff1ff3cb109c543e852831ea5222e101b76b7b5ce16b28a27a4567156 -->
+
+Run **Paper Cut 0.7.0 Apple packages** from the Actions tab once the workflow is on the default branch. A push whose head commit message contains `[build-apple-packages]` also starts it, including on a branch before it reaches the default branch. GitHub Actions must be enabled for the repository. Its two jobs run independently on `macos-26` and select Xcode 26.6. Download the unsigned universal iOS IPA and JP/EU save migration IPAs from the `ios` artifact. The `desktop` artifact contains the universal macOS ZIP, its legacy name, and the update manifests. Both artifacts include `SHA256SUMS.txt`.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 The hosted runner verifies the published 0.7.0 IPA checksum and extracts only its graphics cache. `release.py` checks the cache against the current Aurora version and builds from source with the disc asset stand-ins. The probe checks the extracted iOS bundles for all three regions, the device platform and the bundle IDs. It also checks the extracted macOS app for both architectures and a valid signature. These jobs upload Actions artifacts without publishing a GitHub release. The macOS app is signed ad hoc and the iOS app needs signing by a sideloading tool.
 
