@@ -346,8 +346,7 @@ struct Register {
     portSettingsDeclare("mods_watch_downloads", 1, 0, 1);
     portSettingsAddToggle("Mods", "Watch the Downloads folder",
                           "While Paper Cut runs, a mod, texture pack or language pack that arrives in your Downloads "
-                          "folder is offered for installing (a copy: the file stays where it is). Nothing is "
-                          "downloaded by Paper Cut.",
+                          "folder is offered for installing (a copy: the file stays where it is).",
                           0, "mods_watch_downloads", "mods downloads folder watch install pickup browse gamebanana");
     portSettingsSetShown("mods_watch_downloads", computer);
     portSettingsAddOverlay(overlayFrame, nullptr);
@@ -493,8 +492,7 @@ int formRows(PortPauseRow* out, int max, int base) {
   }
   if (n < max) {
     out[n++] = portPauseRow("Browse mods...",
-                            "Paper Cut's full page on Mods > Browse: mods for this game on GameBanana, listed. Get opens "
-                            "a mod's page in your web browser; you download it there yourself.",
+                            "Paper Cut's full page on Mods > Browse: search GameBanana and download mods.",
                             nullptr, base + 50);
   }
   return n;

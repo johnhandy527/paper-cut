@@ -1,11 +1,7 @@
 // The mod browser and the Downloads pickup (Mods > Browse, Experimental: lab "mod_browser").
 //
-// Browse (port/settings/features/mods_browse.cpp) LISTS the game's mods on GameBanana from its public
-// listing API: name, author, preview picture, category, likes, last update, version and region where the
-// listing states them. "Get" opens the mod's own page in the player's web browser (a phone's own open-URL
-// path); the player downloads the file there, themselves. Paper Cut never downloads a mod: no mod file and
-// no download address is ever fetched, and nothing about the player is sent (the requests carry no more
-// than a web page's: the listing's address, and its preview pictures'). The listing is kept a little while
+// Browse lists GameBanana mods. Get lets the player choose a file to download and install, or open its page.
+// The listing is kept a little while
 // (mods_browse_cache.json in the user folder) and shown from there, said so, when there is no connection.
 //
 // Pickup (port/settings/features/mods_pickup.cpp), on computers only: the player's Downloads folder is
@@ -14,7 +10,7 @@
 // texture pack, a language pack, a character pack, a mod made for Dolphin) is offered: "Install <name>?"
 // as a notice over the game, a banner on the Mods page and rows in the Start menu's Mods. One press installs
 // it (modmgr::install: a copy; the file in Downloads stays where it is, never moved or deleted). Never a disc
-// image, a disc patch or a cheat file. One that came from a mod the player opened with Get is shown by that mod's title.
+// image, a disc patch or a cheat file. One that came from a mod the player opened with Open page is shown by that mod's title.
 //
 // Tests: $TTYD_MODBROWSE_API=<file> reads the listing from a file (GameBanana's shape) instead of the
 // network; a missing file is "no connection". Under $TTYD_FAST without it nothing goes out at all (the

@@ -1,8 +1,6 @@
 // Mods > Browse (port/settings/mod_browse.h): the game's mods on GameBanana, LISTED from its public listing API
-// (apiv11 Mod/Index, the game's id), searched, filtered by category and sorted here. "Get" opens the mod's own
-// page in the player's web browser; the player downloads the file there, themselves. Never fetched here: a mod's
-// file, any download address, anything else made from the game. Only the listing and its preview pictures (as a
-// web page shows them) come in, and nothing about the player goes out. Built from the launcher's own widgets
+// (apiv11 Mod/Index, the game's id), searched, filtered by category and sorted here. "Get" lists available files
+// and downloads the one the player chooses for the existing installer. Built from the launcher's own widgets
 // (launcher_look.h, launcher_style.h) in the launcher, the page's in the game, as the Mods tab is.
 #include "../mod_browse.h"
 #include "../launcher_look.h"
@@ -11,6 +9,7 @@
 #include "../settings_ui.h"
 
 #include "../mod_manager.h" // appliesWords
+#include "../mods_archive.h"
 #include "../file_util.h"   // writeAll
 #include "port/mem_guard.h"
 #include "port/detach.h"
@@ -39,6 +38,7 @@
 #include <ctime>
 #include <deque>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -485,13 +485,206 @@ std::string folded(const std::string& s) {
 
 std::string sGetSaid; // the link the system didn't open: where to go by hand
 
-void get(const Entry& e) {
-  const std::string url = kModPage + std::to_string(e.id); // (its page: the player downloads there, never here)
-  remember(e.name);
-  std::printf("[modbrowse] get %s: %s\n", e.name.c_str(), url.c_str());
+struct DownloadFile {
+  int64_t id;
+  std::string name, extension;
+  uint64_t size;
+};
+struct DownloadJob {
+  std::mutex lock;
+  std::vector<DownloadFile> files;
+  std::string message;
+  std::atomic<int> state{0}; // 0 listing, 1 choose, 2 downloading, 3 queued, 4 error
+  port_http::Progress transfer;
+};
+std::shared_ptr<DownloadJob> sDownload;
+std::string sDownloadTitle;
+int64_t sDownloadModId = 0;
+bool sDownloadOpen = false;
+constexpr uint64_t kDownloadLimit = 256ull << 20;
+
+bool fetchModData(const std::string& url, const std::string& fixture, const port_http::Sink& sink,
+                  uint64_t limit, port_http::Progress& progress, std::string& why, const char* accept = nullptr) {
+  if (testFile() != nullptr) {
+    const std::string path = testDir() + "/" + fixture;
+    SDL_PathInfo info;
+    if (!SDL_GetPathInfo(path.c_str(), &info) || info.type != SDL_PATHTYPE_FILE || info.size > limit) {
+      why = "The test file is unavailable.";
+      return false;
+    }
+    size_t size = 0;
+    void* bytes = SDL_LoadFile(path.c_str(), &size);
+    if (bytes == nullptr) { why = "The test file couldn't be read."; return false; }
+    const bool ok = !progress.cancel && sink(static_cast<const uint8_t*>(bytes), size);
+    SDL_free(bytes);
+    if (ok) progress.done = size;
+    return ok;
+  }
+  if (SDL_getenv("TTYD_FAST") != nullptr) { why = "The file list is unavailable."; return false; }
+  return port_http::get(url, sink, limit, &progress, why, accept);
+}
+
+void downloadFiles(const std::shared_ptr<DownloadJob>& job, int64_t modId) {
+  std::vector<uint8_t> body;
+  std::string why;
+  if (!fetchModData("https://gamebanana.com/apiv11/Mod/" + std::to_string(modId) + "?_csvProperties=_aFiles",
+                      "files-" + std::to_string(modId) + ".json",
+                      [&](const uint8_t* p, size_t n) { body.insert(body.end(), p, p + n); return true; },
+                      2u << 20, job->transfer, why, "application/json")) {
+    std::lock_guard lock(job->lock);
+    job->message = why.empty() ? "The file list is unavailable." : why;
+    job->state = 4;
+    return;
+  }
+  port_json::Json doc;
+  const port_json::Json* files = nullptr;
+  if (!port_json::parseJson(body, doc, why) || (files = doc.get("_aFiles")) == nullptr ||
+      files->type != port_json::Json::Array) {
+    std::lock_guard lock(job->lock);
+    job->message = "The mod's file list could not be read.";
+    job->state = 4;
+    return;
+  }
+  std::vector<DownloadFile> found;
+  for (const auto& file : files->items) {
+    const auto* id = file.get("_idRow");
+    const auto* size = file.get("_nFilesize");
+    const auto* archived = file.get("_bIsArchived");
+    const std::string name = file.str("_sFile");
+    const std::string lowerName = lower(name);
+    const size_t dot = lowerName.rfind('.');
+    const std::string ext = dot == std::string::npos ? "" : lowerName.substr(dot);
+    if (id == nullptr || id->type != port_json::Json::Number || id->n < 1 || id->n > 2147483647 || std::floor(id->n) != id->n ||
+        size == nullptr || size->type != port_json::Json::Number || size->n <= 0 || size->n > kDownloadLimit || std::floor(size->n) != size->n ||
+        (archived != nullptr && archived->type == port_json::Json::Bool && archived->b) ||
+        (ext != ".zip" && ext != ".ttydmod" && !modarc::archiveName(lowerName))) {
+      continue;
+    }
+    found.push_back({int64_t(id->n), name.substr(0, 180), ext, uint64_t(size->n)});
+    if (found.size() == 64) break;
+  }
+  std::lock_guard lock(job->lock);
+  job->files = std::move(found);
+  job->message = job->files.empty() ? "No supported files are available for this mod." : "";
+  job->state = job->files.empty() ? 4 : 1;
+}
+
+void downloadMod(const std::shared_ptr<DownloadJob>& job, DownloadFile file) {
+  const std::string root = userDir() + "/mod-downloads";
+  const std::string dir = root + "/" + std::to_string(file.id) + "-" + std::to_string(SDL_GetTicksNS());
+  std::string why;
+  if (!SDL_CreateDirectory(root.c_str()) || !SDL_CreateDirectory(dir.c_str())) {
+    why = "The download folder couldn't be created.";
+  }
+  std::string name = file.name;
+  for (char& c : name) {
+    if (static_cast<unsigned char>(c) < 32 || std::strchr("<>:\"/\\|?*", c) != nullptr) c = '_';
+  }
+  // The extension is kept even when a long upstream filename was truncated.
+  if (lower(name).size() < file.extension.size() ||
+      lower(name).substr(name.size() - file.extension.size()) != file.extension) name += file.extension;
+  const std::string path = dir + "/" + name;
+  SDL_IOStream* out = why.empty() ? SDL_IOFromFile(path.c_str(), "wb") : nullptr;
+  if (out == nullptr && why.empty()) why = "The download file couldn't be opened.";
+  bool ok = out != nullptr && fetchModData("https://gamebanana.com/dl/" + std::to_string(file.id),
+      "file-" + std::to_string(file.id) + file.extension,
+      [&](const uint8_t* data, size_t size) { return SDL_WriteIO(out, data, size) == size; },
+      kDownloadLimit, job->transfer, why);
+  if (out != nullptr) ok = SDL_CloseIO(out) && ok;
+  if (ok && !job->transfer.cancel && job->transfer.done == file.size) {
+    const modmgr::Recognised recognised = modmgr::recognise(path);
+    if (recognised.ok && recognised.kind != modmgr::kRecognisedDiscImage &&
+        recognised.kind != modmgr::kRecognisedDiscPatch && recognised.kind != modmgr::kRecognisedCodes) {
+      std::lock_guard lock(job->lock);
+      if (!job->transfer.cancel) {
+        modmgr::installTemporary(path, dir);
+        std::printf("[modbrowse] download queued: %s\n", file.name.c_str());
+        std::fflush(stdout);
+        job->state = 3;
+        return;
+      }
+    }
+    why = recognised.why.empty() ? "This file is not a supported mod." : recognised.why;
+  } else if (ok && !job->transfer.cancel) {
+    why = "The downloaded file's size did not match the listing.";
+  }
+  SDL_RemovePath(path.c_str());
+  SDL_RemovePath(dir.c_str());
+  std::printf("[modbrowse] download failed: %s\n", why.empty() ? "not completed" : why.c_str());
   std::fflush(stdout);
-  char why[1200];
-  sGetSaid = portOpenUrl(url.c_str()) ? std::string() : std::string(portOpenError(why, sizeof(why), url.c_str(), false));
+  std::lock_guard lock(job->lock);
+  job->message = why.empty() ? "The download did not finish." : why;
+  job->state = 4;
+}
+
+void downloadDialog() {
+  if (sDownloadOpen) {
+    ImGui::OpenPopup("###moddownload");
+    sDownloadOpen = false;
+  }
+  if (!ImGui::BeginPopupModal((tr("Download mod") + "###moddownload").c_str(), nullptr,
+                              ImGuiWindowFlags_AlwaysAutoResize)) return;
+  const auto job = sDownload;
+  ImGui::TextWrapped("%s", sDownloadTitle.c_str());
+  const int state = job->state.load();
+  if (state == 0) {
+    ImGui::TextWrapped("%s", portTr("Loading files..."));
+  } else if (state == 1) {
+    std::lock_guard lock(job->lock);
+    ImGui::TextWrapped("%s", portTr("Choose a file to download and install:"));
+    ImGui::BeginChild("##modfiles", ImVec2(std::min(ImGui::GetFontSize() * 25.f, ImGui::GetIO().DisplaySize.x - 40.f),
+                                          std::min(240.f, ImGui::GetTextLineHeightWithSpacing() * (job->files.size() + 1))),
+                      ImGuiChildFlags_None);
+    for (const auto& file : job->files) {
+      char size[40];
+      std::snprintf(size, sizeof(size), " (%.1f MiB)", double(file.size) / (1024.0 * 1024.0));
+      const std::string label = file.name + size + "##file" + std::to_string(file.id);
+      if (ImGui::Button(label.c_str()) || portUiClickTake(label.c_str())) {
+        job->transfer.done = 0;
+        job->transfer.total = file.size;
+        job->state = 2;
+        portDetach(downloadMod, job, file);
+        break;
+      }
+    }
+    ImGui::EndChild();
+  } else if (state == 2) {
+    ImGui::TextWrapped("%s", portTr("Downloading..."));
+    const uint64_t total = job->transfer.total;
+    ImGui::ProgressBar(total ? std::min(1.f, float(job->transfer.done.load()) / float(total)) : 0.f);
+  } else if (state == 3) {
+    ImGui::TextWrapped("%s", portTr("Download complete. Check Installed for the result."));
+  } else {
+    std::lock_guard lock(job->lock);
+    ImGui::TextWrapped("%s", job->message.c_str());
+  }
+  if (ImGui::Button(portTr(state < 3 ? "Cancel" : "Close"))) {
+    std::lock_guard lock(job->lock);
+    job->transfer.cancel = true;
+    ImGui::CloseCurrentPopup();
+  }
+  ImGui::SameLine();
+  if (ImGui::Button(portTr("Open page")) || portUiClickTake("Open page")) {
+    const std::string url = kModPage + std::to_string(sDownloadModId);
+    remember(sDownloadTitle);
+    std::printf("[modbrowse] get %s: %s\n", sDownloadTitle.c_str(), url.c_str());
+    char why[1200];
+    sGetSaid = portOpenUrl(url.c_str()) ? std::string() : std::string(portOpenError(why, sizeof(why), url.c_str(), false));
+    {
+      std::lock_guard lock(job->lock);
+      job->transfer.cancel = true;
+    }
+    ImGui::CloseCurrentPopup();
+  }
+  ImGui::EndPopup();
+}
+
+void get(const Entry& e) {
+  sDownload = std::make_shared<DownloadJob>();
+  sDownloadTitle = e.name;
+  sDownloadModId = e.id;
+  sDownloadOpen = true;
+  portDetach(downloadFiles, sDownload, e.id);
 }
 
 // --- the view ---
@@ -1694,6 +1887,7 @@ void draw(bool inGame, bool inLauncher, float scale) {
     portDiscoverUsed("mod_browse");
   }
   testStart();
+  downloadDialog();
   if (sState == 0) {
     startLoad(false);
   }
@@ -1712,19 +1906,18 @@ void draw(bool inGame, bool inLauncher, float scale) {
   }
   // what Browse is, and the Downloads switch (a short page: behind "?")
   if (!compact || sHelp) {
-    note(tr("Mods for this game on GameBanana. Paper Cut only lists them: Get opens the mod's page in your web "
-            "browser, and you download it there yourself."));
+    note(tr("Search mods on GameBanana. Get lets you choose a file to download and install."));
     static const bool sDesktop = !modbrowse_os::downloadsDir().empty();
     const bool desktop = sDesktop;
     if (desktop) {
-      note(tr("Then drop it on this window, or Paper Cut finds it in your Downloads folder and offers to install it."));
+      note(tr("You can also open a mod's page and install a file from your Downloads folder."));
       bool watch = *watchSetting() != 0;
       if (ImGui::Checkbox(portTrLabel("Watch the Downloads folder"), &watch)) {
         *portSettingsFind("mods_watch_downloads") = watch ? 1 : 0;
         portSettingsSave();
       }
     } else {
-      note(tr("Then add it here with Add a mod, on the Installed tab."));
+      note(tr("You can also add a file from your device on the Installed tab."));
     }
   }
 

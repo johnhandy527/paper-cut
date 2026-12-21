@@ -4,7 +4,8 @@ test time in DEST, nothing committed. Made-up mods, made-up people, generated pi
 mod, no game data. The tests never reach GameBanana ($TTYD_MODBROWSE_API names the listing made here).
 
   make_modbrowse_fixture.py DEST listing     DEST/listing.json (GameBanana's apiv11 Mod/Index shape: six made-up mods
-                                             in three categories) and DEST/<picture>.png beside it (one has none)
+                                             in three categories), pictures, file metadata and a synthetic mod ZIP
+  make_modbrowse_fixture.py DEST wrong-size  the same with an incorrect file size in its metadata
   make_modbrowse_fixture.py DEST many        the same with 24 more made-up mods after the six (30 in all: a list that
                                              scrolls, for the scroll bar's rows)
   make_modbrowse_fixture.py DEST downloads   DEST as a Downloads folder: Shine_Sprite_Hats_v1.zip (a mod.json mod),
@@ -90,6 +91,11 @@ def listing(dest, many=False):
     page = {"_aMetadata": {"_nRecordCount": len(records), "_bIsComplete": True, "_nPerpage": 50}, "_aRecords": records}
     with open(os.path.join(dest, "listing.json"), "w", encoding="utf-8") as f:
         json.dump(page, f, indent=1)
+    path = os.path.join(dest, "file-12345.zip")
+    modzip(path, "dev.test.shinehats", "Shine Sprite Hats")
+    with open(os.path.join(dest, "files-1000002.json"), "w", encoding="utf-8") as f:
+        json.dump({"_aFiles": [{"_idRow": 12345, "_sFile": "shine.zip", "_nFilesize": os.path.getsize(path),
+                               "_bIsArchived": False}]}, f)
 
 
 def modzip(path, mid, name):
@@ -141,6 +147,14 @@ def main():
     dest, what = sys.argv[1], sys.argv[2]
     if what in ("listing", "many"):
         listing(dest, what == "many")
+    elif what == "wrong-size":
+        listing(dest)
+        path = os.path.join(dest, "files-1000002.json")
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+        doc["_aFiles"][0]["_nFilesize"] += 1
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(doc, f)
     elif what in ("downloads", "one"):
         downloads(dest, what == "one")
     elif what == "cache":

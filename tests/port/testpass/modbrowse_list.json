@@ -8,7 +8,7 @@
   "TTYD_MODS_DOWNLOADS": "{out}/user/fake_downloads",
   "TTYD_MODS_VIEW": "browse",
   "TTYD_MODBROWSE_API": "{out}/user/modbrowse/listing.json",
-  "TTYD_UI_CLICK": "get1000002",
+  "TTYD_UI_CLICK": "get1000002|Open page",
   "TTYD_LAUNCHER_SHOT": "4:modbrowse_list"
  },
  "user_gen": [

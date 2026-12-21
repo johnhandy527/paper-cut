@@ -659,7 +659,7 @@ void installBar(bool launcher) {
 #endif
 #if !(defined(__APPLE__) && TARGET_OS_IPHONE) && !defined(__ANDROID__)
     note(launcher ? "Drop mods on this window to install them: a .ttydmod or .zip, a mod's folder, a texture pack or "
-                    "a .lua file. Only your own files: Paper Cut never downloads mods."
+                    "a .lua file. Browse lets you find and download mods."
                   : "Drop mods on the game's window to install them: a .ttydmod or .zip, a mod's folder, a texture "
                     "pack or a .lua file.");
 #endif

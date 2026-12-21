@@ -1,0 +1,47 @@
+{
+ "desc": "Download and install a synthetic mod from the browser without a network connection",
+ "env": {
+  "TTYD_NO_LAUNCHER": null,
+  "TTYD_LAUNCHER_TAB": "Mods",
+  "TTYD_LAUNCHER_STILL": 1,
+  "TTYD_LAUNCHER_SHOT_EXIT": 1,
+  "TTYD_MODS_VIEW": "browse",
+  "TTYD_MODBROWSE_API": "{out}/user/modbrowse/listing.json",
+  "TTYD_UI_CLICK": "get1000002|file12345",
+  "TTYD_LAUNCHER_SHOT": "4:modbrowse_download"
+ },
+ "user_gen": [
+  {
+   "script": "tools/port/make_modbrowse_fixture.py",
+   "args": [
+    "listing"
+   ],
+   "dest": "modbrowse"
+  }
+ ],
+ "log_must": [
+  "^\\[ui\\] click get1000002",
+  "^\\[ui\\] click file12345",
+  "^\\[mods\\] install done: Installed Shine Sprite Hats 1\\.2\\."
+ ],
+ "log_must_not": [
+  "OSPanic",
+  "^\\[mods\\] install failed:"
+ ],
+ "exit": "any",
+ "timeout": 90,
+ "disc": false,
+ "groups": [
+  "menus",
+  "modbrowse"
+ ],
+ "versions": [
+  "us"
+ ],
+ "backend": "offscreen",
+ "ui_shots": true,
+ "new": true,
+ "expect_shots": [
+  "modbrowse_download"
+ ]
+}

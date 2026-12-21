@@ -409,8 +409,8 @@ sounds/
   randomizer's sound editor lists the names. See docs/MODDING.md, "Sound packs".
 
 Sharing it
-  Zip the folder (or rename the zip .ttydmod) and send it. Paper Cut never downloads mods for you: the
-  player you send it to adds it with Mods > Add a mod..., or drops it on the window.
+  Zip the folder (or rename the zip .ttydmod) and send it. The player you send it to adds it with
+  Mods > Add a mod..., or drops it on the window.
 )";
 
 bool writeText(const std::string& path, const char* text) {

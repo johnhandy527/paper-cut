@@ -51,7 +51,8 @@ extern "C" int portPm64LinkIsRom(const char* path);   // pm64_link.cpp (port/inc
 namespace {
 
 std::mutex sLock;
-std::deque<std::string> sQueue;       // waiting
+struct InstallItem { std::string path, temporaryDirectory; };
+std::deque<InstallItem> sQueue;       // waiting
 modmgr::Progress sProgress;           // the one being installed
 std::vector<modmgr::Result> sResults; // newest last
 bool sWorker;                         // the thread runs
@@ -1333,7 +1334,7 @@ void installPath(const std::string& given, int depth) {
 
 void worker() {
   for (;;) {
-    std::string next;
+    InstallItem next;
     {
       std::lock_guard lock(sLock);
       if (sQueue.empty()) {
@@ -1346,11 +1347,15 @@ void worker() {
       sProgress.busy = true;
       sProgress.waiting = static_cast<int>(sQueue.size());
     }
-    installPath(next, 0);
-    portReleasePickedFolder(next.c_str()); // (iOS: a picked folder's access, kept until its copy is done)
+    installPath(next.path, 0);
+    portReleasePickedFolder(next.path.c_str()); // (iOS: a picked folder's access, kept until its copy is done)
 #if defined(__APPLE__) && TARGET_OS_IPHONE
-    portIosPickedDone(next.c_str()); // (a picked file's copy in tmp/: copied in, so gone)
+    portIosPickedDone(next.path.c_str()); // (a picked file's copy in tmp/: copied in, so gone)
 #endif
+    if (!next.temporaryDirectory.empty()) {
+      SDL_RemovePath(next.path.c_str());
+      SDL_RemovePath(next.temporaryDirectory.c_str());
+    }
   }
 }
 
@@ -1427,12 +1432,12 @@ struct Register {
 
 namespace modmgr {
 
-void install(const std::string& path) {
+static void queueInstall(const std::string& path, const std::string& temporaryDirectory) {
   if (path.empty()) {
     return;
   }
   std::lock_guard lock(sLock);
-  sQueue.push_back(path);
+  sQueue.push_back({path, temporaryDirectory});
   if (!sWorker) {
     sWorker = true;
     sProgress.busy = true;
@@ -1441,6 +1446,9 @@ void install(const std::string& path) {
     sProgress.waiting = static_cast<int>(sQueue.size());
   }
 }
+
+void install(const std::string& path) { queueInstall(path, ""); }
+void installTemporary(const std::string& path, const std::string& directory) { queueInstall(path, directory); }
 
 bool canPickFiles() {
   return true; // (iOS: the system's document picker, portShowOpenFileDialog; each mod copied in)

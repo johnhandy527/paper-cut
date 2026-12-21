@@ -2,8 +2,7 @@
 // from its drawing (port/settings/features/mods_manager.cpp: the launcher's
 // Mods tab, the settings page's, the Start menu's): installs from a file or
 // folder dropped on the window or picked, their progress and results, and
-// the drop being dragged over the window. Only the player's own files: nothing
-// is ever downloaded. The list itself is port/include/port/mods.h's.
+// the drop being dragged over the window. The list itself is port/include/port/mods.h's.
 #pragma once
 
 #include <cstdint>
@@ -20,6 +19,9 @@ namespace modmgr {
 // Lua mod), or a texture file (to the textures folder). A mod with the id
 // of one installed replaces it; the one replaced goes to <user>/mods_old.
 void install(const std::string& path);
+
+// Install a completed download owned by the caller; remove it and its empty temporary directory afterwards.
+void installTemporary(const std::string& path, const std::string& directory);
 
 // The system's file or folder dialog, its choices installed. The desktop has
 // both; Android both (content URIs; a folder from its own folder picker, its
