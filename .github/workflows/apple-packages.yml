@@ -18,11 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: iOS IPA
-            target: ios
-          - name: macOS packaging probe
-            target: desktop
+        # A push with [build-apple-packages] and [macos-only] retries only the Mac.
+        include: ${{ fromJSON(github.event_name == 'push' && contains(github.event.head_commit.message, '[macos-only]') && '[{"name":"macOS packaging probe","target":"desktop"}]' || '[{"name":"iOS IPA","target":"ios"},{"name":"macOS packaging probe","target":"desktop"}]') }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       TTYD_IOS_PLATFORM: OS

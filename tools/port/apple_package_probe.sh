@@ -53,7 +53,7 @@ case "$target" in
         for region in us jp eu; do
             executable="$app/Contents/MacOS/ttyd-$region"
             test -x "$executable"
-            lipo -verify_arch arm64 x86_64 "$executable"
+            lipo "$executable" -verify_arch arm64 x86_64
         done
         codesign --verify --deep --strict --verbose=2 "$app"
         ;;
