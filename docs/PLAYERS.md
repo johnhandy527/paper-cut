@@ -474,8 +474,22 @@ on one computer and friends online mix. Any player can ask for another seat
 - One who leaves frees their seat; their character follows Mario again (a
   companion goes). Nobody else's game ends for it.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8ddd470ae6c72bbe18f5ad0431c2171f2e318fb6227ad716d49277a1788e0b6e -->
+
+### Crossplay and public rooms
+
+Windows, macOS, Linux, Android and iOS use the same relay. Everyone needs the same disc region (US, JP or EU), a build with the same online protocol, and compatible mods. Using Paper Cut 0.7.0 on each device is the simplest starting point.
+
+To list a game, open **Multiplayer → Online…**, turn on **List my room** under **Options**, then choose **Host a room**. Guests open **Multiplayer → Online… → Room list…** and select the room. A private room isn't listed; use **Join by code…** with the host's code instead.
+
+To smoke test a new IPA, repeat with one iPhone or iPad and each of Windows, macOS, Linux and Android. Start with the iOS device hosting; find its room from the other device, join, move both players and finish a battle. Leave, swap host and guest, and join again. With **List my room** off, refresh to confirm the room is absent and join with the code. While a public room is open, confirm a client using a different disc region can't find it in the list.
+
 ## Co-op pings
 
+
+<!-- /coderabbit-ai-generated:v1 -->
 Multiplayer → Notes and echoes → **Co-op pings** (on by default) lets players 1 and 2 mark a
 spot or an enemy with a paper arrow both see, on one computer or online. Hold
 **Ping** (Bindings) and aim with the C-stick, then let go; a quick press

@@ -1,0 +1,79 @@
+name: Paper Cut 0.7.0 Apple packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    runs-on: macos-26
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: iOS IPA
+            target: ios
+          - name: macOS packaging probe
+            target: desktop
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      TTYD_IOS_PLATFORM: OS
+      VERSION: '0.7.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up the Apple build tools
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          version=$(xcodebuild -version)
+          printf '%s\n' "$version"
+          [[ "$version" == $'Xcode 26.6\n'* ]]
+          xcrun --sdk macosx --show-sdk-version
+          brew install llvm protobuf
+          cmake --version
+          ninja --version
+          if [[ "$TARGET" == ios ]]; then
+            xcrun --sdk iphoneos --show-sdk-version
+            rustup target add aarch64-apple-ios
+          fi
+
+      - name: Load the published 0.7.0 graphics cache
+        run: |
+          # Only extract the graphics cache; the IPA and its binaries aren't build inputs.
+          ipa="$RUNNER_TEMP/papercut-$VERSION-ios-unsigned.ipa"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/LLCOOLT/paper-cut/releases/download/v$VERSION/papercut-$VERSION-ios-unsigned.ipa" \
+            --output "$ipa"
+          printf '%s  %s\n' df5d748962203017aed796778d0caee5dac9de3f8c728e5e398b29710a580ec4 "$ipa" | shasum -a 256 -c
+          mkdir -p data
+          unzip -p "$ipa" Payload/PaperCut.app/initial_pipeline_cache.db > data/initial_pipeline_cache.db
+          rm "$ipa"
+
+      - name: Build and verify the packages
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          python3 tools/port/release.py "$VERSION" --targets "$TARGET" --no-refresh-seed
+          bash tools/port/apple_package_probe.sh "$TARGET" "$VERSION" dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: papercut-${{ env.VERSION }}-${{ matrix.target }}-xcode-26.6
+          path: |
+            dist/*.ipa
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
