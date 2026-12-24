@@ -12,12 +12,18 @@ jobs:
   package:
     if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apple-0.7.0-probe]') }}
     name: ${{ matrix.target }} packaging probe
-    runs-on: macos-15
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
-        target: [ios, desktop]
+        include:
+          - target: ios
+            runner: macos-26-intel
+          - target: desktop
+            runner: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       # The last 0.7.0 commit, before the later Ice Mario changes.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -30,11 +36,30 @@ jobs:
           python-version: '3.12'
       - name: Install build tools
         run: |
-          brew install llvm ninja protobuf
-          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
-          rustup target add aarch64-apple-ios
-          xcodebuild -version
+          set -euo pipefail
+          version=$(xcodebuild -version)
+          printf '%s\n' "$version"
+          [[ "$version" == $'Xcode 26.6\n'* ]]
           xcrun --sdk iphoneos --show-sdk-version
+          if [[ "$(uname -m)" == x86_64 ]]; then
+            # The Intel image includes LLVM 20; use a verified protoc binary.
+            llvm_bin="$(brew --prefix llvm@20)/bin"
+            for tool in llvm-objcopy llvm-nm llvm-ar; do "$llvm_bin/$tool" --version; done
+            archive="$RUNNER_TEMP/protoc-37.0-osx-x86_64.zip"
+            protoc_dir="$RUNNER_TEMP/protoc-37.0"
+            curl --fail --silent --show-error --location --retry 3 \
+              https://github.com/protocolbuffers/protobuf/releases/download/v37.0/protoc-37.0-osx-x86_64.zip \
+              --output "$archive"
+            printf '%s  %s\n' 2ae4e1a0ca71e5739b744671869cce9fde774191d49da2fe88a945c2f8429cea "$archive" | shasum -a 256 -c
+            mkdir -p "$protoc_dir"
+            unzip -q "$archive" -d "$protoc_dir"
+            "$protoc_dir/bin/protoc" --version
+            printf '%s\n%s\n' "$llvm_bin" "$protoc_dir/bin" >> "$GITHUB_PATH"
+          else
+            brew install llvm ninja protobuf
+            echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          fi
+          rustup target add aarch64-apple-ios
       - name: Obtain the 0.7.0 graphics cache
         run: |
           set -euo pipefail

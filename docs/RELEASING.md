@@ -61,11 +61,11 @@ Steps that download (configuring and building, which fetch dependencies; Gradle;
 
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:216a77c4251669afbd98d6519ab2d9e6bf2878d2477e94237db4d114de1a686d -->
+<!-- coderabbit-ai-generated-section:v1:063fa4f046d47500e8e44c4ecd461e21c614e7ed7128dbd7dbf1954743dcd64e -->
 
 To build the packages without publishing, run `python tools/port/release.py 0.1.0` (they go to `dist/`). `--targets` picks what to build (`desktop`, `windows-arm64`, `android`, `android-x86_64`, `ios`, `linux`, `linux-arm64`, `portmaster`; by default Windows builds `desktop,windows-arm64,android` and a Mac `desktop,ios,linux,linux-arm64`). Running the Release workflow by hand builds the Mac's packages alone, as an artifact, to try the Mac runner.
 
-The **Paper Cut 0.7.0 Apple packaging probe** workflow runs the iOS and macOS release packaging paths on GitHub-hosted `macos-15` runners. It builds commit `b8aed5063bae4197ff5dd35f8eb35c50ed875427`, downloads and verifies the published 0.7.0 iOS IPA to extract its graphics cache, and uploads the resulting unsigned IPAs and macOS zip as Actions artifacts. Run it by hand, or push a commit whose message contains `[apple-0.7.0-probe]`. These are packaging probes: the hosted runner has no disc data for the release disc-byte comparison, and the artifacts require device testing before release. The iOS IPA must be signed by a sideloading tool.
+The **Paper Cut 0.7.0 Apple packaging probe** workflow runs the iOS and macOS release packaging paths on GitHub-hosted `macos-26-intel` and `macos-26` runners with Xcode 26.6. It builds commit `b8aed5063bae4197ff5dd35f8eb35c50ed875427`, downloads and verifies the published 0.7.0 iOS IPA to extract its graphics cache, and uploads the resulting unsigned IPAs and macOS zip as Actions artifacts. Push a commit whose message contains `[apple-0.7.0-probe]`, or run it by hand once the workflow is on the default branch. These are packaging probes: the hosted runner has no disc data for the release disc-byte comparison, and the artifacts require device testing before release. The iOS IPA must be signed by a sideloading tool.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
