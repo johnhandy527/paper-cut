@@ -1,0 +1,94 @@
+name: Paper Cut 0.7.0 Apple packaging probe
+
+on:
+  workflow_dispatch:
+  # Opt in on a branch before this workflow is on the default branch.
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apple-0.7.0-probe]') }}
+    name: ${{ matrix.target }} packaging probe
+    runs-on: macos-15
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [ios, desktop]
+    steps:
+      # The last 0.7.0 commit, before the later Ice Mario changes.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: b8aed5063bae4197ff5dd35f8eb35c50ed875427
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Install build tools
+        run: |
+          brew install llvm ninja protobuf
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          rustup target add aarch64-apple-ios
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+      - name: Obtain the 0.7.0 graphics cache
+        run: |
+          set -euo pipefail
+          ipa="$RUNNER_TEMP/published-ios.ipa"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/LLCOOLT/paper-cut/releases/download/v0.7.0/papercut-0.7.0-ios-unsigned.ipa \
+            --output "$ipa"
+          printf '%s  %s\n' df5d748962203017aed796778d0caee5dac9de3f8c728e5e398b29710a580ec4 "$ipa" | shasum -a 256 -c
+          mkdir -p data
+          unzip -p "$ipa" Payload/PaperCut.app/initial_pipeline_cache.db > data/initial_pipeline_cache.db
+          rm "$ipa"
+      - name: Build and check packages
+        env:
+          TARGET: ${{ matrix.target }}
+        run: python3 tools/port/release.py 0.7.0 --targets "$TARGET" --no-refresh-seed
+      - name: Inspect the packaged binaries
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          if [[ "$TARGET" == ios ]]; then
+            unzip -q dist/papercut-0.7.0-ios-unsigned.ipa -d "$tmp"
+            app="$tmp/Payload/PaperCut.app"
+            plutil -lint "$app/Info.plist"
+            test "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Info.plist")" = 0.7.0
+            test "$(plutil -extract CFBundleSupportedPlatforms.0 raw -o - "$app/Info.plist")" = iPhoneOS
+            for binary in "$app/PaperCut" "$app/Frameworks/ttyd_jp.framework/ttyd_jp" \
+                          "$app/Frameworks/ttyd_us.framework/ttyd_us" "$app/Frameworks/ttyd_eu.framework/ttyd_eu"; do
+              test -x "$binary"
+              test "$(lipo -archs "$binary")" = arm64
+              xcrun vtool -show-build "$binary" | grep -E '^[[:space:]]*platform[[:space:]]+IOS$'
+            done
+          else
+            ditto -x -k dist/papercut-0.7.0-macos-universal.zip "$tmp"
+            app="$tmp/papercut-0.7.0-macos-universal/Paper Cut.app"
+            plutil -lint "$app/Contents/Info.plist"
+            test "$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")" = 0.7.0
+            for region in jp us eu; do
+              binary="$app/Contents/MacOS/ttyd-$region"
+              test -x "$binary"
+              lipo "$binary" -verify_arch arm64 x86_64
+            done
+            codesign --verify --deep --strict --verbose=2 "$app"
+          fi
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: papercut-0.7.0-${{ matrix.target }}-packaging-probe
+          path: |
+            dist/*.ipa
+            dist/*.zip
+            dist/*.manifest.json
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

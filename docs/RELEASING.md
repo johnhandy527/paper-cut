@@ -59,7 +59,15 @@ Steps that download (configuring and building, which fetch dependencies; Gradle;
 
 **If the Windows job fails after local CI passed** (packaging, a download), re-running it repeats the CI. Instead, on the Windows PC at the tagged commit, `python tools/port/release.py <version> --publish v<version>` makes the Windows and Android packages and the draft; then re-run only the run's Mac job (`gh run rerun <run id> --job <the apple job's id>`), which adds its packages to that draft.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:216a77c4251669afbd98d6519ab2d9e6bf2878d2477e94237db4d114de1a686d -->
+
 To build the packages without publishing, run `python tools/port/release.py 0.1.0` (they go to `dist/`). `--targets` picks what to build (`desktop`, `windows-arm64`, `android`, `android-x86_64`, `ios`, `linux`, `linux-arm64`, `portmaster`; by default Windows builds `desktop,windows-arm64,android` and a Mac `desktop,ios,linux,linux-arm64`). Running the Release workflow by hand builds the Mac's packages alone, as an artifact, to try the Mac runner.
+
+The **Paper Cut 0.7.0 Apple packaging probe** workflow runs the iOS and macOS release packaging paths on GitHub-hosted `macos-15` runners. It builds commit `b8aed5063bae4197ff5dd35f8eb35c50ed875427`, downloads and verifies the published 0.7.0 iOS IPA to extract its graphics cache, and uploads the resulting unsigned IPAs and macOS zip as Actions artifacts. Run it by hand, or push a commit whose message contains `[apple-0.7.0-probe]`. These are packaging probes: the hosted runner has no disc data for the release disc-byte comparison, and the artifacts require device testing before release. The iOS IPA must be signed by a sideloading tool.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## RecompLauncher
 
