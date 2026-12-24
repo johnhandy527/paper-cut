@@ -69,10 +69,34 @@ jobs:
           mkdir -p data
           unzip -p "$ipa" Payload/PaperCut.app/initial_pipeline_cache.db > data/initial_pipeline_cache.db
           rm "$ipa"
+      - name: Detect the cross-architecture macOS build
+        if: matrix.target == 'desktop'
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path('CMakeLists.txt')
+          text = path.read_text()
+          old = '''if(TTYD_SETTINGS_LAYOUT_CHECK AND TTYD_BACKEND STREQUAL "aurora" AND NOT CMAKE_CROSSCOMPILING AND NOT ANDROID
+             AND NOT IOS AND NOT EMSCRIPTEN)'''
+          new = '''if(TTYD_SETTINGS_LAYOUT_CHECK AND TTYD_BACKEND STREQUAL "aurora" AND NOT CMAKE_CROSSCOMPILING AND NOT ANDROID
+             AND NOT IOS AND NOT EMSCRIPTEN
+             AND NOT (APPLE AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$"
+                      AND CMAKE_OSX_ARCHITECTURES STREQUAL "arm64"))'''
+          if text.count(old) != 1:
+              raise SystemExit('Expected 0.7.0 settings check guard not found exactly once')
+          path.write_text(text.replace(old, new))
+          PY
       - name: Build and check packages
         env:
           TARGET: ${{ matrix.target }}
         run: python3 tools/port/release.py 0.7.0 --targets "$TARGET" --no-refresh-seed
+      - name: Check the native macOS settings layouts
+        if: matrix.target == 'desktop'
+        run: |
+          for region in jp us eu; do
+            "build-release-$region-macos-x86_64/ttyd-$region.app/Contents/MacOS/ttyd-$region" --settings-layout-check
+          done
       - name: Inspect the packaged binaries
         env:
           TARGET: ${{ matrix.target }}

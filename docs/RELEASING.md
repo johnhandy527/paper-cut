@@ -61,11 +61,11 @@ Steps that download (configuring and building, which fetch dependencies; Gradle;
 
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:b7261d2ad52e046bbd9a9a1bd1eb6bc8a4ffd4990455c9a59ee891411c551f11 -->
+<!-- coderabbit-ai-generated-section:v1:5df622971c05242a79e1852943a24c323b85d06a40c593f12ae9bcbf5e9605a7 -->
 
 To build the packages without publishing, run `python tools/port/release.py 0.1.0` (they go to `dist/`). `--targets` picks what to build (`desktop`, `windows-arm64`, `android`, `android-x86_64`, `ios`, `linux`, `linux-arm64`, `portmaster`; by default Windows builds `desktop,windows-arm64,android` and a Mac `desktop,ios,linux,linux-arm64`). Running the Release workflow by hand builds the Mac's packages alone, as an artifact, to try the Mac runner.
 
-The **Paper Cut 0.7.0 Apple packaging probe** workflow runs the iOS and macOS release packaging paths on GitHub-hosted `macos-26-intel` runners with Xcode 26.6. The macOS package contains both arm64 and x86_64 builds. It builds commit `b8aed5063bae4197ff5dd35f8eb35c50ed875427`, downloads and verifies the published 0.7.0 iOS IPA to extract its graphics cache, and uploads the resulting unsigned IPAs and macOS zip as Actions artifacts. Push a commit whose message contains `[apple-0.7.0-probe]`, or run it by hand once the workflow is on the default branch. Add `[macos-only]` to a push to run only the macOS job. These are packaging probes: the hosted runner has no disc data for the release disc-byte comparison, and the artifacts require device testing before release. The iOS IPA must be signed by a sideloading tool.
+The **Paper Cut 0.7.0 Apple packaging probe** workflow runs the iOS and macOS release packaging paths on GitHub-hosted `macos-26-intel` runners with Xcode 26.6. The macOS package contains both arm64 and x86_64 builds. It builds commit `b8aed5063bae4197ff5dd35f8eb35c50ed875427`, adjusting its build guard so the ARM build does not run its executable on an Intel host; each native Intel build still runs the settings layout check. It downloads and verifies the published 0.7.0 iOS IPA to extract its graphics cache, and uploads the resulting unsigned IPAs and macOS zip as Actions artifacts. Push a commit whose message contains `[apple-0.7.0-probe]`, or run it by hand once the workflow is on the default branch. Add `[macos-only]` to a push to run only the macOS job. These are packaging probes: the hosted runner has no disc data for the release disc-byte comparison, and the artifacts require device testing before release. The iOS IPA must be signed by a sideloading tool.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
