@@ -90,6 +90,9 @@ jobs:
       - name: Build and check packages
         env:
           TARGET: ${{ matrix.target }}
+          # 0.7.0 keys the default macOS build's dependency cache by host CPU,
+          # even though it builds arm64 first on both Intel and Apple silicon.
+          PAPERCUT_NODEPCACHE: ${{ matrix.target == 'desktop' && '1' || '0' }}
         run: python3 tools/port/release.py 0.7.0 --targets "$TARGET" --no-refresh-seed
       - name: Check the native macOS settings layouts
         if: matrix.target == 'desktop'
